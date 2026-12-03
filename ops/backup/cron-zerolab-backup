@@ -1,0 +1,5 @@
+# /etc/cron.d/zerolab-backup
+# 月度归档：每月 1 号 04:10（在 03:20 备份任务之后）
+10 4 1 * * root /root/backup_archive.sh >> /var/log/zerolab-backup-archive.log 2>&1
+# 备份巡检：每天 04:30
+30 4 * * * root /usr/bin/python3 /root/backup_check.py >> /var/log/zerolab-backup-check.log 2>&1

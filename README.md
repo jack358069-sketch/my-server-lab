@@ -2,7 +2,7 @@
 
 > 当前进度与待办见 [`进度存档.md`](进度存档.md)。
 
-一台 2 核 2G 的阿里云 ECS（Ubuntu），用 1Panel 做的静态站点 + Docker 应用 + 每日定时任务。
+一台 2 核 2G 的阿里云 ECS（Ubuntu），用 1Panel 做的静态站点 + Docker 应用 + 每日定时任务。（2026-12-03 补充说明：本仓库同时作为服务器配置的文档备份）
 
 - 首页：`http://47.115.150.227`
 - AI 助手：LobeChat（Docker，端口 40247）
@@ -24,6 +24,7 @@
 - `index.html`：站点首页，标题下通过 `fetch('/weather.json')` 显示一行天气
 - `daily.py`：抓取公开天气接口，生成 `daily.html`（详情页）与 `weather.json`（首页数据）
 - `monitor.py`：采集 CPU/内存/磁盘/负载/容器与端口存活，生成 `status.html`（状态页）与 `status.json`
+- `ops/backup/`：三层备份脚本与说明（月度归档、每日新鲜度巡检、PC 每月拉取）
 
 ## 功能
 
@@ -31,7 +32,7 @@
 2. LobeChat 网页 AI 助手（Docker 部署，访问密码保护）
 3. 每日 8:00 定时任务：生成天气页面与数据
 4. 每 5 分钟监控采集：`/status.html` 显示资源占用、服务存活与 24 小时趋势
-5. 每日 3:00 / 3:10 / 3:20 备份站点、LobeChat、Typecho（MariaDB 另行备份）到本地磁盘，保留 7 份
+5. 三层备份：每日 03:00 / 03:10 / 03:20 备份站点、LobeChat、Typecho（MariaDB 另行备份）到本地（网站保留 7 天）；每月 1 号 04:10 整份快照到 `/root/backup-archive`；每天 04:30 巡检备份新鲜度并发邮件；每月 1 号 09:00 自动拉到本机（见 `ops/backup/README.md`）
 6. 邮件告警：异常时发邮件，同类 6 小时内最多一封；恢复正常后发一封恢复通知
 7. Typecho 博客（Docker + MariaDB，端口 40300），后台 `/admin/`
 8. SSH 密钥登录 + fail2ban 防爆破；1GB swap 兜底内存
@@ -84,10 +85,11 @@ ALERT_TO=接收邮箱（可填同一个QQ邮箱）
 
 ## 备份说明
 
-- 备份存放：1Panel 本地磁盘（默认 `/opt/1panel/backup`），每类保留 7 份
-- 覆盖范围：站点目录（页面、天气 JSON、状态数据）+ LobeChat 应用目录（含 `.env` 里的 API key）+ Typecho 应用与 MariaDB（03:20，保留 7 份），备份文件不要外传
-- 恢复：网站 / 应用 → 备份列表 → 恢复；恢复前先手动备份一次当前状态
-- 局限：本地备份只能防误删、误改，防不了服务器磁盘损坏。每月用 FinalShell 把 `/opt/1panel/backup` 里的最新备份下载一份到电脑
+- 三层结构：1Panel 每日备份（`/opt/1panel/backup`，网站保留 7 天）→ 月度归档（`/root/backup-archive/<YYYY-MM>/`，永久，含 `SHA256SUMS`）→ 本机副本（`Desktop\server-backups\<日期>\`，每月 1 号自动拉取）
+- 覆盖范围：站点目录（页面、天气 JSON、状态数据）+ LobeChat 应用目录（含 `.env` 里的 API key）+ Typecho 应用与 MariaDB，备份文件不要外传
+- 巡检：每天 04:30 检查最新包是否 20 小时内生成、非空、gzip 完整，异常发邮件；每月 2 号起检查上月归档
+- 恢复：1Panel 网站 / 应用 → 备份列表 → 恢复；或直接解 `website_*.tar.gz`，内层 `*.web.tar.gz` 是站点文件；归档可用 `sha256sum -c SHA256SUMS` 校验
+- 局限：本机副本仍与服务器在同城，建议每年至少一次把归档加密后复制到移动硬盘或网盘
 - 1Panel 面板自身配置不在备份范围，面板坏了重装后用本 README 重建即可
 
 ## 安全说明
@@ -111,6 +113,8 @@ ALERT_TO=接收邮箱（可填同一个QQ邮箱）
 fail2ban-client status sshd          # 防爆破状态
 docker ps                            # 容器
 python3 /root/monitor.py --test-alert # 测试邮件
+python3 /root/backup_check.py        # 备份巡检（异常才发信）
+/root/backup_archive.sh              # 立即做一次月度归档
 free -h                              # 内存与 swap
 ```
 
